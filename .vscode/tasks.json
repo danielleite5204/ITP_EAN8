@@ -1,0 +1,18 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Compilar EAN-8",
+      "type": "shell",
+      "command": "gcc -Wall -Wextra -std=c11 -c ean8_pbm.c -o ean8_pbm.o; if ($LASTEXITCODE -eq 0) { gcc -Wall -Wextra -std=c11 -c gerar.c -o gerar.o }; if ($LASTEXITCODE -eq 0) { gcc -Wall -Wextra -std=c11 -c extrair.c -o extrair.o }; if ($LASTEXITCODE -eq 0) { gcc gerar.o ean8_pbm.o -o gerar_ean8.exe }; if ($LASTEXITCODE -eq 0) { gcc extrair.o ean8_pbm.o -o extrair_ean8.exe }",
+      "options": {
+        "cwd": "${workspaceFolder}/EAN8_ITP"
+      },
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": ["$gcc"]
+    }
+  ]
+} 
