@@ -1,4 +1,5 @@
 #include "ean8_pbm.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,128 +14,102 @@ static int arquivo_existe(const char *caminho) {
 }
 
 static int confirmar_sobrescrita(const char *caminho) {
-    char resposta[32];
-    printf("O arquivo '%s' ja existe. Deseja sobrescreve-lo? (s/n): ", caminho);
-    fflush(stdout);
-
-    if (fgets(resposta, sizeof(resposta), stdin) == NULL) {
+    char resposta[16] = {0};
+    printf("O arquivo '%s' ja existe. Deseja sobrescrever? (s/n): ", caminho);
+    if (scanf("%15s", resposta) != 1) {
         return 0;
     }
-
-    resposta[strcspn(resposta, "\r\n")] = '\0';
-
-    if (strcmp(resposta, "s") == 0 || strcmp(resposta, "S") == 0 ||
-        strcmp(resposta, "sim") == 0 || strcmp(resposta, "SIM") == 0) {
-        return 1;
-    }
-    return 0;
-}
-
-static int parse_inteiro_positivo(const char *arg, int *valor) {
-    if (arg == NULL || *arg == '\0') {
-        return 0;
-    }
-    char *endptr = NULL;
-    long v = strtol(arg, &endptr, 10);
-    if (*endptr != '\0' || v <= 0 || v > 10000) {
-        return 0;
-    }
-    *valor = (int)v;
-    return 1;
+    return (resposta[0] == 's' || resposta[0] == 'S');
 }
 
 int main(int argc, char *argv[]) {
-    if (argc < 2) {
-        fprintf(stderr, "Uso: %s <identificador_8_digitos> [margem_px] [px_por_area] [altura_px] [arquivo.pbm] [P1|P4]\n", argv[0]);
-        return 1;
+    char codigo_buf[32] = {0};
+    const char *codigo = NULL;
+    int margem = MARGEM_PADRAO;
+    int largura_modulo = LARGURA_MODULO_PADRAO;
+    int altura_barras = ALTURA_BARRAS_PADRAO;
+    const char *arquivo_saida = ARQUIVO_SAIDA_PADRAO;
+    const char *formato = FORMATO_PADRAO;
+
+    if (argc >= 2) {
+        codigo = argv[1];
+    } else {
+        printf("Digite o codigo EAN-8 (8 digitos): ");
+        if (scanf("%31s", codigo_buf) != 1) {
+            fprintf(stderr, "Erro: falha ao ler o codigo EAN-8.\n");
+            return 1;
+        }
+        codigo = codigo_buf;
     }
 
-    const char *codigo = argv[1];
-
-    if (!validar_formato_identificador(codigo)) {
-        fprintf(stderr, "Erro: identificador invalido. Deve conter exatamente 8 digitos numericos.\n");
-        return 1;
+    if (argc >= 3) {
+        margem = atoi(argv[2]);
     }
-
-    if (!validar_identificador_ean8(codigo)) {
-        fprintf(stderr, "Erro: digito verificador invalido para o identificador '%s'.\n", codigo);
-        return 1;
+    if (argc >= 4) {
+        largura_modulo = atoi(argv[3]);
     }
-
-    int margem = PADRAO_MARGEM;
-    int px_area = PADRAO_LARGURA_AREA;
-    int altura_codigo = PADRAO_ALTURA_CODIGO;
-    const char *arquivo_saida = PADRAO_ARQUIVO_SAIDA;
-    int formato = PBM_FORMATO_P4; /* Modo binario P4 por padrao */
-
-    if (argc >= 3 && !parse_inteiro_positivo(argv[2], &margem)) {
-        fprintf(stderr, "Erro: margem lateral invalida.\n");
-        return 1;
-    }
-    if (argc >= 4 && !parse_inteiro_positivo(argv[3], &px_area)) {
-        fprintf(stderr, "Erro: quantidade de pixels por area invalida.\n");
-        return 1;
-    }
-    if (argc >= 5 && !parse_inteiro_positivo(argv[4], &altura_codigo)) {
-        fprintf(stderr, "Erro: altura do codigo invalida.\n");
-        return 1;
+    if (argc >= 5) {
+        altura_barras = atoi(argv[4]);
     }
     if (argc >= 6) {
         arquivo_saida = argv[5];
     }
     if (argc >= 7) {
-        if (strcmp(argv[6], "P1") == 0 || strcmp(argv[6], "p1") == 0) {
-            formato = PBM_FORMATO_P1;
-        } else if (strcmp(argv[6], "P4") == 0 || strcmp(argv[6], "p4") == 0) {
-            formato = PBM_FORMATO_P4;
-        } else {
-            fprintf(stderr, "Erro: formato PBM invalido (use P1 ou P4).\n");
-            return 1;
-        }
+        formato = argv[6];
     }
 
-    if (arquivo_existe(arquivo_saida)) {
-        if (!confirmar_sobrescrita(arquivo_saida)) {
-            fprintf(stderr, "arquivo resultante ja existe\n");
-            return 1;
-        }
-    }
-
-    char bits_codigo[EAN8_AREAS_TOTAL + 1];
-    if (!codificar_ean8(codigo, bits_codigo)) {
-        fprintf(stderr, "Erro ao codificar o identificador EAN-8.\n");
+    if (!validar_identificador_ean8(codigo)) {
+        fprintf(stderr, "Erro: codigo EAN-8 invalido ('%s'). Verifique os 8 digitos e o digito verificador.\n", codigo);
         return 1;
     }
 
-    int largura_barra = EAN8_AREAS_TOTAL * px_area;
-    int largura_img = largura_barra + 2 * margem;
-    int altura_img = calcular_altura_total_pbm(margem, altura_codigo);
+    if (margem < 0 || largura_modulo <= 0 || altura_barras <= 0) {
+        fprintf(stderr, "Erro: parametros de dimensao invalidos.\n");
+        return 1;
+    }
 
-    ImagemPBM *img = criar_imagem_pbm(largura_img, altura_img);
+    if (strcmp(formato, "P1") != 0 && strcmp(formato, "p1") != 0 &&
+        strcmp(formato, "P4") != 0 && strcmp(formato, "p4") != 0) {
+        fprintf(stderr, "Erro: formato invalido '%s'. Use P1 ou P4.\n", formato);
+        return 1;
+    }
+
+    if (arquivo_existe(arquivo_saida) && !confirmar_sobrescrita(arquivo_saida)) {
+        printf("Operacao cancelada pelo usuario.\n");
+        return 0;
+    }
+
+    char modulos[EAN8_MODULOS + 1];
+    if (!codificar_ean8(codigo, modulos)) {
+        fprintf(stderr, "Erro: falha ao codificar o identificador EAN-8.\n");
+        return 1;
+    }
+
+    int altura_digitos = altura_barras / 3;
+    if (altura_digitos < 14) {
+        altura_digitos = 14;
+    }
+    int espaco_entre_barras_e_digitos = (margem > 4) ? 6 : 2;
+    int largura_total = 2 * margem + EAN8_MODULOS * largura_modulo;
+    int altura_total = 2 * margem + altura_barras + espaco_entre_barras_e_digitos + altura_digitos;
+
+    ImagemPBM *img = criar_imagem_pbm(largura_total, altura_total);
     if (img == NULL) {
-        fprintf(stderr, "Erro ao alocar memoria para a imagem PBM.\n");
+        fprintf(stderr, "Erro: falha ao alocar memoria para a imagem PBM.\n");
         return 1;
     }
 
-    for (int y = margem; y < margem + altura_codigo; y++) {
-        for (int a = 0; a < EAN8_AREAS_TOTAL; a++) {
-            unsigned char cor = (bits_codigo[a] == '1') ? 1 : 0;
-            int x_base = margem + a * px_area;
-            for (int dx = 0; dx < px_area; dx++) {
-                img->pixels[y][x_base + dx] = cor;
-            }
-        }
-    }
-
-    desenhar_digitos_ean8(img, codigo, margem, px_area, altura_codigo);
+    desenhar_codigo_barras(img, modulos, margem, margem, largura_modulo, altura_barras);
+    desenhar_digitos_ean8(img, codigo, margem, margem + altura_barras + espaco_entre_barras_e_digitos,
+                          largura_modulo, altura_digitos);
 
     if (!salvar_imagem_pbm_formato(img, arquivo_saida, formato)) {
-        fprintf(stderr, "Erro ao salvar o arquivo PBM '%s'.\n", arquivo_saida);
+        fprintf(stderr, "Erro: falha ao salvar o arquivo '%s'.\n", arquivo_saida);
         destruir_imagem_pbm(img);
         return 1;
     }
 
+    printf("Imagem '%s' gerada com sucesso para o codigo %s.\n", arquivo_saida, codigo);
     destruir_imagem_pbm(img);
-    printf("Imagem PBM (P%d) '%s' gerada com sucesso para o codigo %s.\n", formato, arquivo_saida, codigo);
     return 0;
 }
