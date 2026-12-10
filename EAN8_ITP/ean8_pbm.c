@@ -1,113 +1,112 @@
 #include "ean8_pbm.h"
+
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* Mapa 5x7 de cada digito ('#' = pixel preto, '.' = branco) */
-static const char *FONTE_5X7[10][ALTURA_FONTE_BASE] = {
-    { ".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###." }, /* 0 */
-    { "..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###." }, /* 1 */
-    { ".###.", "#...#", "....#", "..##.", ".#...", "#....", "#####" }, /* 2 */
-    { "####.", "....#", "....#", ".###.", "....#", "....#", "####." }, /* 3 */
-    { "...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#." }, /* 4 */
-    { "#####", "#....", "####.", "....#", "....#", "#...#", ".###." }, /* 5 */
-    { ".###.", "#....", "####.", "#...#", "#...#", "#...#", ".###." }, /* 6 */
-    { "#####", "....#", "...#.", "..#..", ".#...", ".#...", ".#..." }, /* 7 */
-    { ".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###." }, /* 8 */
-    { ".###.", "#...#", "#...#", ".####", "....#", "....#", ".###." }  /* 9 */
+#define ALTURA_FONTE_BASE 7
+#define LARGURA_FONTE_BASE 5
+
+static const char *const L_CODE[10] = {
+    "0001101", "0011001", "0010011", "0111101", "0100011",
+    "0110001", "0101111", "0111011", "0110111", "0001011"
 };
 
-int validar_formato_identificador(const char *str) {
-    if (str == NULL) {
+static const char *const R_CODE[10] = {
+    "1110010", "1100110", "1101100", "1000010", "1011100",
+    "1001110", "1010000", "1000100", "1001000", "1110100"
+};
+
+static const char *const FONTE_5X7[10][ALTURA_FONTE_BASE] = {
+    { " ### ", "#   #", "#  ##", "# # #", "##  #", "#   #", " ### " }, /* 0 */
+    { "  #  ", " ##  ", "  #  ", "  #  ", "  #  ", "  #  ", "#####" }, /* 1 */
+    { " ### ", "#   #", "    #", "  ## ", " #   ", "#    ", "#####" }, /* 2 */
+    { "#### ", "    #", "    #", " ### ", "    #", "    #", "#### " }, /* 3 */
+    { "   # ", "  ## ", " # # ", "#  # ", "#####", "   # ", "   # " }, /* 4 */
+    { "#####", "#    ", "#### ", "    #", "    #", "#   #", " ### " }, /* 5 */
+    { " ### ", "#    ", "#    ", "#### ", "#   #", "#   #", " ### " }, /* 6 */
+    { "#####", "    #", "   # ", "  #  ", "  #  ", "  #  ", "  #  " }, /* 7 */
+    { " ### ", "#   #", "#   #", " ### ", "#   #", "#   #", " ### " }, /* 8 */
+    { " ### ", "#   #", "#   #", " ####", "    #", "    #", " ### " }  /* 9 */
+};
+
+int validar_formato_identificador(const char *codigo) {
+    if (codigo == NULL) {
         return 0;
     }
-    size_t len = strlen(str);
-    if (len != EAN8_DIGITOS) {
+    if (strlen(codigo) != EAN8_DIGITOS) {
         return 0;
     }
-    for (size_t i = 0; i < len; i++) {
-        if (!isdigit((unsigned char)str[i])) {
+    for (size_t i = 0; i < EAN8_DIGITOS; i++) {
+        if (!isdigit((unsigned char)codigo[i])) {
             return 0;
         }
     }
     return 1;
 }
 
-int calcular_digito_verificador(const char *sete_digitos) {
+int calcular_digito_verificador(const char *codigo) {
     int soma = 0;
-    for (int i = 0; i < 7; i++) {
-        int dig = sete_digitos[i] - '0';
+    if (codigo == NULL) {
+        return -1;
+    }
+    for (int i = 0; i < EAN8_DIGITOS - 1; i++) {
+        if (!isdigit((unsigned char)codigo[i])) {
+            return -1;
+        }
+        int dig = codigo[i] - '0';
         int peso = (i % 2 == 0) ? 3 : 1;
         soma += dig * peso;
     }
-    int resto = soma % 10;
-    return (resto == 0) ? 0 : (10 - resto);
+    return (10 - (soma % 10)) % 10;
 }
 
 int validar_identificador_ean8(const char *codigo) {
     if (!validar_formato_identificador(codigo)) {
         return 0;
     }
-    int esperado = calcular_digito_verificador(codigo);
-    int informado = codigo[7] - '0';
-    return (esperado == informado) ? 1 : 0;
+    int dv_calculado = calcular_digito_verificador(codigo);
+    int dv_informado = codigo[EAN8_DIGITOS - 1] - '0';
+    return dv_calculado == dv_informado;
 }
 
-static const char *L_CODE[10] = {
-    "0001101", /* 0 */
-    "0011001", /* 1 */
-    "0010011", /* 2 */
-    "0111101", /* 3 */
-    "0100011", /* 4 */
-    "0110001", /* 5 */
-    "0101111", /* 6 */
-    "0111011", /* 7 */
-    "0110111", /* 8 */
-    "0001011"  /* 9 */
-};
-
-static const char *R_CODE[10] = {
-    "1110010", /* 0 */
-    "1100110", /* 1 */
-    "1101100", /* 2 */
-    "1000010", /* 3 */
-    "1011100", /* 4 */
-    "1001110", /* 5 */
-    "1010000", /* 6 */
-    "1000100", /* 7 */
-    "1001000", /* 8 */
-    "1110100"  /* 9 */
-};
-
-int codificar_ean8(const char *codigo8, char *bits_saida) {
-    if (!validar_identificador_ean8(codigo8) || bits_saida == NULL) {
+int codificar_ean8(const char *codigo, char modulos[EAN8_MODULOS + 1]) {
+    if (!validar_identificador_ean8(codigo) || modulos == NULL) {
         return 0;
     }
 
     int pos = 0;
-    memcpy(&bits_saida[pos], "101", 3);
-    pos += 3;
 
+    /* Guarda inicial: 101 */
+    modulos[pos++] = '1';
+    modulos[pos++] = '0';
+    modulos[pos++] = '1';
+
+    /* 4 digitos a esquerda (L_CODE) */
     for (int i = 0; i < 4; i++) {
-        int d = codigo8[i] - '0';
-        memcpy(&bits_saida[pos], L_CODE[d], EAN8_BITS_DIGITO);
-        pos += EAN8_BITS_DIGITO;
+        int d = codigo[i] - '0';
+        memcpy(&modulos[pos], L_CODE[d], 7);
+        pos += 7;
     }
 
-    memcpy(&bits_saida[pos], "01010", 5);
+    /* Marcador central: 01010 */
+    memcpy(&modulos[pos], "01010", 5);
     pos += 5;
 
+    /* 4 digitos a direita (R_CODE) */
     for (int i = 4; i < 8; i++) {
-        int d = codigo8[i] - '0';
-        memcpy(&bits_saida[pos], R_CODE[d], EAN8_BITS_DIGITO);
-        pos += EAN8_BITS_DIGITO;
+        int d = codigo[i] - '0';
+        memcpy(&modulos[pos], R_CODE[d], 7);
+        pos += 7;
     }
 
-    memcpy(&bits_saida[pos], "101", 3);
-    pos += 3;
+    /* Guarda final: 101 */
+    modulos[pos++] = '1';
+    modulos[pos++] = '0';
+    modulos[pos++] = '1';
 
-    bits_saida[pos] = '\0';
+    modulos[EAN8_MODULOS] = '\0';
     return 1;
 }
 
@@ -132,11 +131,7 @@ ImagemPBM *criar_imagem_pbm(int largura, int altura) {
     for (int y = 0; y < altura; y++) {
         img->pixels[y] = (unsigned char *)calloc((size_t)largura, sizeof(unsigned char));
         if (img->pixels[y] == NULL) {
-            for (int k = 0; k < y; k++) {
-                free(img->pixels[k]);
-            }
-            free(img->pixels);
-            free(img);
+            destruir_imagem_pbm(img);
             return NULL;
         }
     }
@@ -157,25 +152,121 @@ void destruir_imagem_pbm(ImagemPBM *img) {
     free(img);
 }
 
-int salvar_imagem_pbm_formato(const ImagemPBM *img, const char *caminho, int formato) {
-    if (img == NULL || img->pixels == NULL || caminho == NULL) {
-        return 0;
+void desenhar_codigo_barras(ImagemPBM *img, const char modulos[EAN8_MODULOS + 1],
+                            int margem_x, int margem_y, int largura_modulo, int altura_barras) {
+    if (img == NULL || modulos == NULL || largura_modulo <= 0 || altura_barras <= 0) {
+        return;
     }
-    if (formato != PBM_FORMATO_P1 && formato != PBM_FORMATO_P4) {
+
+    for (int m = 0; m < EAN8_MODULOS; m++) {
+        unsigned char cor = (modulos[m] == '1') ? 1 : 0;
+        int x_inicio = margem_x + m * largura_modulo;
+
+        for (int dy = 0; dy < altura_barras; dy++) {
+            int y = margem_y + dy;
+            if (y < 0 || y >= img->altura) {
+                continue;
+            }
+            for (int dx = 0; dx < largura_modulo; dx++) {
+                int x = x_inicio + dx;
+                if (x >= 0 && x < img->largura) {
+                    img->pixels[y][x] = cor;
+                }
+            }
+        }
+    }
+}
+
+static void desenhar_caractere_escalado(ImagemPBM *img, char digito, int x_esq, int y_topo,
+                                        int escala_x, int escala_y) {
+    if (digito < '0' || digito > '9' || escala_x <= 0 || escala_y <= 0) {
+        return;
+    }
+    int idx = digito - '0';
+
+    for (int ly = 0; ly < ALTURA_FONTE_BASE; ly++) {
+        for (int lx = 0; lx < LARGURA_FONTE_BASE; lx++) {
+            if (FONTE_5X7[idx][ly][lx] == '#') {
+                for (int sy = 0; sy < escala_y; sy++) {
+                    int py = y_topo + ly * escala_y + sy;
+                    if (py < 0 || py >= img->altura) {
+                        continue;
+                    }
+                    for (int sx = 0; sx < escala_x; sx++) {
+                        int px = x_esq + lx * escala_x + sx;
+                        if (px >= 0 && px < img->largura) {
+                            img->pixels[py][px] = 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+void desenhar_digitos_ean8(ImagemPBM *img, const char codigo[EAN8_DIGITOS + 1],
+                           int margem_x, int y_topo_digitos, int largura_modulo, int altura_digitos) {
+    if (img == NULL || codigo == NULL || largura_modulo <= 0 || altura_digitos <= 0) {
+        return;
+    }
+
+    int escala_y = altura_digitos / ALTURA_FONTE_BASE;
+    if (escala_y < 1) {
+        escala_y = 1;
+    }
+
+    int escala_x = largura_modulo;
+    if (escala_x < 1) {
+        escala_x = 1;
+    }
+
+    int largura_char = LARGURA_FONTE_BASE * escala_x;
+    int espaco_entre_digitos = largura_modulo;
+
+    /* Bloco esquerdo (indices 0..3) comeca apos guarda inicial (3 modulos) */
+    int bloco_esq_inicio = margem_x + 3 * largura_modulo;
+    int bloco_esq_largura = 28 * largura_modulo;
+    int total_4_digitos = 4 * largura_char + 3 * espaco_entre_digitos;
+    int x_esq = bloco_esq_inicio + (bloco_esq_largura - total_4_digitos) / 2;
+
+    for (int i = 0; i < 4; i++) {
+        desenhar_caractere_escalado(img, codigo[i], x_esq, y_topo_digitos, escala_x, escala_y);
+        x_esq += largura_char + espaco_entre_digitos;
+    }
+
+    /* Bloco direito (indices 4..7) comeca apos 3 + 28 + 5 = 36 modulos */
+    int bloco_dir_inicio = margem_x + 36 * largura_modulo;
+    int bloco_dir_largura = 28 * largura_modulo;
+    int x_dir = bloco_dir_inicio + (bloco_dir_largura - total_4_digitos) / 2;
+
+    for (int i = 4; i < 8; i++) {
+        desenhar_caractere_escalado(img, codigo[i], x_dir, y_topo_digitos, escala_x, escala_y);
+        x_dir += largura_char + espaco_entre_digitos;
+    }
+}
+
+int salvar_imagem_pbm_formato(const ImagemPBM *img, const char *caminho, const char *formato) {
+    if (img == NULL || caminho == NULL || formato == NULL || img->pixels == NULL) {
         return 0;
     }
 
-    FILE *fp = fopen(caminho, "wb");
+    int eh_p1 = (strcmp(formato, "P1") == 0 || strcmp(formato, "p1") == 0);
+    int eh_p4 = (strcmp(formato, "P4") == 0 || strcmp(formato, "p4") == 0);
+    if (!eh_p1 && !eh_p4) {
+        return 0;
+    }
+
+    FILE *fp = fopen(caminho, eh_p4 ? "wb" : "w");
     if (fp == NULL) {
         return 0;
     }
 
-    if (formato == PBM_FORMATO_P1) {
+    if (eh_p1) {
         fprintf(fp, "P1\n%d %d\n", img->largura, img->altura);
         for (int y = 0; y < img->altura; y++) {
             for (int x = 0; x < img->largura; x++) {
                 fputc(img->pixels[y][x] ? '1' : '0', fp);
-                if (x < img->largura - 1) {
+                if (x + 1 < img->largura) {
                     fputc(' ', fp);
                 }
             }
@@ -194,9 +285,7 @@ int salvar_imagem_pbm_formato(const ImagemPBM *img, const char *caminho, int for
             memset(linha_bytes, 0, (size_t)bytes_por_linha);
             for (int x = 0; x < img->largura; x++) {
                 if (img->pixels[y][x]) {
-                    int byte_idx = x / 8;
-                    int bit_pos = 7 - (x % 8);
-                    linha_bytes[byte_idx] |= (unsigned char)(1u << bit_pos);
+                    linha_bytes[x / 8] |= (unsigned char)(1u << (7 - (x % 8)));
                 }
             }
             if (fwrite(linha_bytes, 1, (size_t)bytes_por_linha, fp) != (size_t)bytes_por_linha) {
@@ -212,32 +301,40 @@ int salvar_imagem_pbm_formato(const ImagemPBM *img, const char *caminho, int for
     return 1;
 }
 
-int salvar_imagem_pbm(const ImagemPBM *img, const char *caminho) {
-    return salvar_imagem_pbm_formato(img, caminho, PBM_FORMATO_P4);
-}
-
-static int ler_token_pbm(FILE *fp, char *buf, size_t tam_buf) {
+static int ler_inteiro_pbm(FILE *fp, int *valor) {
     int c;
     while ((c = fgetc(fp)) != EOF) {
-        if (isspace(c)) {
-            continue;
-        }
         if (c == '#') {
             while ((c = fgetc(fp)) != EOF && c != '\n') {
             }
-            continue;
+        } else if (!isspace((unsigned char)c)) {
+            ungetc(c, fp);
+            break;
         }
-        size_t i = 0;
-        buf[i++] = (char)c;
-        while (i + 1 < tam_buf && (c = fgetc(fp)) != EOF && !isspace(c) && c != '#') {
-            buf[i++] = (char)c;
-        }
-        buf[i] = '\0';
+    }
+    if (c == EOF) {
+        return 0;
+    }
+    if (fscanf(fp, "%d", valor) != 1) {
+        return 0;
+    }
+    return 1;
+}
+
+static int ler_numero_magico_pbm(FILE *fp, char magia[3]) {
+    int c;
+    int idx = 0;
+    while ((c = fgetc(fp)) != EOF) {
         if (c == '#') {
             while ((c = fgetc(fp)) != EOF && c != '\n') {
             }
+        } else if (!isspace((unsigned char)c)) {
+            magia[idx++] = (char)c;
+            if (idx == 2) {
+                magia[2] = '\0';
+                return 1;
+            }
         }
-        return 1;
     }
     return 0;
 }
@@ -252,87 +349,48 @@ ImagemPBM *carregar_imagem_pbm(const char *caminho) {
         return NULL;
     }
 
-    char token[64];
-    if (!ler_token_pbm(fp, token, sizeof(token))) {
+    char magia[3] = {0};
+    int largura = 0;
+    int altura = 0;
+
+    if (!ler_numero_magico_pbm(fp, magia) ||
+        !ler_inteiro_pbm(fp, &largura) ||
+        !ler_inteiro_pbm(fp, &altura)) {
         fclose(fp);
         return NULL;
     }
 
-    int formato = 0;
-    if (strcmp(token, "P1") == 0) {
-        formato = PBM_FORMATO_P1;
-    } else if (strcmp(token, "P4") == 0) {
-        formato = PBM_FORMATO_P4;
-    } else {
-        fclose(fp);
-        return NULL;
-    }
-
-    if (!ler_token_pbm(fp, token, sizeof(token))) {
-        fclose(fp);
-        return NULL;
-    }
-    char *endptr = NULL;
-    long largura = strtol(token, &endptr, 10);
-    if (*endptr != '\0' || largura <= 0 || largura > 100000) {
-        fclose(fp);
-        return NULL;
-    }
-
-    if (!ler_token_pbm(fp, token, sizeof(token))) {
-        fclose(fp);
-        return NULL;
-    }
-    long altura = strtol(token, &endptr, 10);
-    if (*endptr != '\0' || altura <= 0 || altura > 100000) {
-        fclose(fp);
-        return NULL;
-    }
-
-    ImagemPBM *img = criar_imagem_pbm((int)largura, (int)altura);
+    ImagemPBM *img = criar_imagem_pbm(largura, altura);
     if (img == NULL) {
         fclose(fp);
         return NULL;
     }
 
-    if (formato == PBM_FORMATO_P1) {
-        long total_pixels = largura * altura;
-        for (long idx = 0; idx < total_pixels; idx++) {
-            int c;
-            int pixel_val = -1;
-            while ((c = fgetc(fp)) != EOF) {
-                if (isspace(c)) {
-                    continue;
-                }
-                if (c == '#') {
-                    while ((c = fgetc(fp)) != EOF && c != '\n') {
-                    }
-                    continue;
-                }
-                if (c == '0') {
-                    pixel_val = 0;
-                } else if (c == '1') {
-                    pixel_val = 1;
-                } else {
+    if (strcmp(magia, "P1") == 0) {
+        for (int y = 0; y < altura; y++) {
+            for (int x = 0; x < largura; x++) {
+                int val = 0;
+                if (!ler_inteiro_pbm(fp, &val) || (val != 0 && val != 1)) {
                     destruir_imagem_pbm(img);
                     fclose(fp);
                     return NULL;
                 }
-                break;
+                img->pixels[y][x] = (unsigned char)val;
             }
-
-            if (pixel_val == -1) {
-                destruir_imagem_pbm(img);
-                fclose(fp);
-                return NULL;
-            }
-
-            int y = (int)(idx / largura);
-            int x = (int)(idx % largura);
-            img->pixels[y][x] = (unsigned char)pixel_val;
         }
-    } else {
-        int bytes_por_linha = ((int)largura + 7) / 8;
+    } else if (strcmp(magia, "P4") == 0) {
+        /* Consome exatamente um caractere de espaco/quebra de linha apos altura */
+        int sep = fgetc(fp);
+        if (sep == '\r') {
+            int next = fgetc(fp);
+            if (next != '\n' && next != EOF) {
+                ungetc(next, fp);
+            }
+        } else if (sep != '\n' && sep != EOF && !isspace((unsigned char)sep)) {
+            ungetc(sep, fp);
+        }
+
+        int bytes_por_linha = (largura + 7) / 8;
         unsigned char *linha_bytes = (unsigned char *)malloc((size_t)bytes_por_linha);
         if (linha_bytes == NULL) {
             destruir_imagem_pbm(img);
@@ -340,229 +398,123 @@ ImagemPBM *carregar_imagem_pbm(const char *caminho) {
             return NULL;
         }
 
-        for (int y = 0; y < (int)altura; y++) {
+        for (int y = 0; y < altura; y++) {
             if (fread(linha_bytes, 1, (size_t)bytes_por_linha, fp) != (size_t)bytes_por_linha) {
                 free(linha_bytes);
                 destruir_imagem_pbm(img);
                 fclose(fp);
                 return NULL;
             }
-            for (int x = 0; x < (int)largura; x++) {
-                int byte_idx = x / 8;
-                int bit_pos = 7 - (x % 8);
-                img->pixels[y][x] = (unsigned char)((linha_bytes[byte_idx] >> bit_pos) & 1u);
+            for (int x = 0; x < largura; x++) {
+                unsigned char bit = (linha_bytes[x / 8] >> (7 - (x % 8))) & 1u;
+                img->pixels[y][x] = bit;
             }
         }
         free(linha_bytes);
+    } else {
+        destruir_imagem_pbm(img);
+        fclose(fp);
+        return NULL;
     }
 
     fclose(fp);
     return img;
 }
 
-int calcular_altura_total_pbm(int margem, int altura_codigo) {
-    int altura_texto = ALTURA_FONTE_BASE * ESCALA_FONTE_DIGITO;
-    return altura_codigo + ESPACO_BARRA_DIGITOS + altura_texto + (2 * margem);
-}
-
-static void desenhar_caractere_escalado(ImagemPBM *img, char digito, int x_ini, int y_ini, int escala) {
-    if (digito < '0' || digito > '9') {
-        return;
-    }
-    int idx = digito - '0';
-
-    for (int ly = 0; ly < ALTURA_FONTE_BASE; ly++) {
-        for (int lx = 0; lx < LARGURA_FONTE_BASE; lx++) {
-            if (FONTE_5X7[idx][ly][lx] == '#') {
-                for (int dy = 0; dy < escala; dy++) {
-                    for (int dx = 0; dx < escala; dx++) {
-                        int px = x_ini + lx * escala + dx;
-                        int py = y_ini + ly * escala + dy;
-                        if (px >= 0 && px < img->largura && py >= 0 && py < img->altura) {
-                            img->pixels[py][px] = 1;
-                        }
-                    }
-                }
-            }
+static int decodificar_bloco(const char *bits7, const char *const tabela[10]) {
+    for (int d = 0; d < 10; d++) {
+        if (strncmp(bits7, tabela[d], 7) == 0) {
+            return d;
         }
     }
+    return -1;
 }
 
-void desenhar_digitos_ean8(ImagemPBM *img, const char *codigo8, int margem, int px_area, int altura_codigo) {
-    if (img == NULL || img->pixels == NULL || codigo8 == NULL) {
-        return;
+int extrair_ean8_da_imagem(const ImagemPBM *img, char saida[EAN8_DIGITOS + 1]) {
+    if (img == NULL || saida == NULL || img->pixels == NULL || img->largura < EAN8_MODULOS || img->altura <= 0) {
+        return 0;
     }
 
-    int y_base_texto = margem + altura_codigo + ESPACO_BARRA_DIGITOS;
-    int largura_glifo = LARGURA_FONTE_BASE * ESCALA_FONTE_DIGITO;
-
-    int inicio_esq_px = margem + 3 * px_area;
-    int largura_esq_px = (4 * EAN8_BITS_DIGITO) * px_area;
-    int passo_esq = largura_esq_px / 4;
-
-    for (int i = 0; i < 4; i++) {
-        int centro_x = inicio_esq_px + i * passo_esq + passo_esq / 2;
-        int x_glifo = centro_x - largura_glifo / 2;
-        desenhar_caractere_escalado(img, codigo8[i], x_glifo, y_base_texto, ESCALA_FONTE_DIGITO);
-    }
-
-    int inicio_dir_px = margem + 36 * px_area;
-    int largura_dir_px = (4 * EAN8_BITS_DIGITO) * px_area;
-    int passo_dir = largura_dir_px / 4;
-
-    for (int i = 0; i < 4; i++) {
-        int centro_x = inicio_dir_px + i * passo_dir + passo_dir / 2;
-        int x_glifo = centro_x - largura_glifo / 2;
-        desenhar_caractere_escalado(img, codigo8[4 + i], x_glifo, y_base_texto, ESCALA_FONTE_DIGITO);
-    }
-}
-
-static int contar_linhas_com_preto(const ImagemPBM *img) {
-    int count = 0;
-    for (int y = 0; y < img->altura; y++) {
-        for (int x = 0; x < img->largura; x++) {
-            if (img->pixels[y][x] == 1) {
-                count++;
-                break;
-            }
-        }
-    }
-    return count;
-}
-
-static int escolher_linha_codigo(const ImagemPBM *img) {
+    /* Procura uma linha com maior quantidade de pixels pretos (regiao das barras) */
     int melhor_y = -1;
-    int maior_transicoes = -1;
+    int max_pretos = 0;
 
     for (int y = 0; y < img->altura; y++) {
         int pretos = 0;
-        int transicoes = 0;
         for (int x = 0; x < img->largura; x++) {
-            if (img->pixels[y][x] == 1) {
+            if (img->pixels[y][x]) {
                 pretos++;
             }
-            if (x > 0 && img->pixels[y][x] != img->pixels[y][x - 1]) {
-                transicoes++;
-            }
         }
-        if (pretos >= EAN8_AREAS_TOTAL && transicoes > maior_transicoes) {
-            maior_transicoes = transicoes;
+        if (pretos > max_pretos) {
+            max_pretos = pretos;
             melhor_y = y;
         }
     }
-    return melhor_y;
-}
 
-static int casar_padrao_em_areas(const char *areas, int inicio, const char *padrao) {
-    size_t len = strlen(padrao);
-    if (inicio < 0 || inicio + (int)len > EAN8_AREAS_TOTAL) {
-        return 0;
-    }
-    for (size_t i = 0; i < len; i++) {
-        if (areas[inicio + (int)i] != padrao[i]) {
-            return 0;
-        }
-    }
-    return 1;
-}
-
-static int decodificar_l(const char *sete_bits) {
-    for (int d = 0; d < 10; d++) {
-        if (strncmp(sete_bits, L_CODE[d], EAN8_BITS_DIGITO) == 0) {
-            return d;
-        }
-    }
-    return -1;
-}
-
-static int decodificar_r(const char *sete_bits) {
-    for (int d = 0; d < 10; d++) {
-        if (strncmp(sete_bits, R_CODE[d], EAN8_BITS_DIGITO) == 0) {
-            return d;
-        }
-    }
-    return -1;
-}
-
-int extrair_ean8_da_imagem(const ImagemPBM *img, char *codigo_saida) {
-    if (img == NULL || img->pixels == NULL || codigo_saida == NULL) {
+    if (melhor_y < 0 || max_pretos == 0) {
         return 0;
     }
 
-    if (contar_linhas_com_preto(img) == 0) {
-        return 0;
-    }
-
-    int y = escolher_linha_codigo(img);
-    if (y < 0) {
-        return 0;
-    }
-
-    int primeiro_preto = -1;
-    int ultimo_preto = -1;
+    int x_inicio = -1;
+    int x_fim = -1;
     for (int x = 0; x < img->largura; x++) {
-        if (img->pixels[y][x] == 1) {
-            if (primeiro_preto == -1) {
-                primeiro_preto = x;
+        if (img->pixels[melhor_y][x]) {
+            if (x_inicio < 0) {
+                x_inicio = x;
             }
-            ultimo_preto = x;
+            x_fim = x;
         }
     }
 
-    if (primeiro_preto == -1 || ultimo_preto <= primeiro_preto) {
+    int largura_total_barras = x_fim - x_inicio + 1;
+    if (largura_total_barras < EAN8_MODULOS) {
         return 0;
     }
 
-    int largura_total_codigo = ultimo_preto - primeiro_preto + 1;
-    if (largura_total_codigo < EAN8_AREAS_TOTAL || largura_total_codigo % EAN8_AREAS_TOTAL != 0) {
-        return 0;
-    }
+    double passo = (double)largura_total_barras / (double)EAN8_MODULOS;
+    char bits[EAN8_MODULOS + 1];
 
-    int px_por_area = largura_total_codigo / EAN8_AREAS_TOTAL;
-
-    char areas[EAN8_AREAS_TOTAL + 1];
-    for (int a = 0; a < EAN8_AREAS_TOTAL; a++) {
-        int inicio_x = primeiro_preto + a * px_por_area;
-        int pretos_na_area = 0;
-        for (int dx = 0; dx < px_por_area; dx++) {
-            if (img->pixels[y][inicio_x + dx] == 1) {
-                pretos_na_area++;
-            }
+    for (int m = 0; m < EAN8_MODULOS; m++) {
+        int cx = x_inicio + (int)((m + 0.5) * passo);
+        if (cx >= img->largura) {
+            cx = img->largura - 1;
         }
-        areas[a] = (pretos_na_area * 2 >= px_por_area) ? '1' : '0';
+        bits[m] = img->pixels[melhor_y][cx] ? '1' : '0';
     }
-    areas[EAN8_AREAS_TOTAL] = '\0';
+    bits[EAN8_MODULOS] = '\0';
 
-    if (!casar_padrao_em_areas(areas, 0, "101") ||
-        !casar_padrao_em_areas(areas, 31, "01010") ||
-        !casar_padrao_em_areas(areas, 64, "101")) {
+    /* Verifica guardas: inicio 101, centro 01010, fim 101 */
+    if (strncmp(&bits[0], "101", 3) != 0 ||
+        strncmp(&bits[31], "01010", 5) != 0 ||
+        strncmp(&bits[64], "101", 3) != 0) {
         return 0;
     }
 
-    char candidato[EAN8_DIGITOS + 1];
+    char codigo_cand[EAN8_DIGITOS + 1];
 
     for (int i = 0; i < 4; i++) {
-        int dig = decodificar_l(&areas[3 + i * EAN8_BITS_DIGITO]);
-        if (dig < 0) {
+        int d = decodificar_bloco(&bits[3 + i * 7], L_CODE);
+        if (d < 0) {
             return 0;
         }
-        candidato[i] = (char)('0' + dig);
+        codigo_cand[i] = (char)('0' + d);
     }
 
     for (int i = 0; i < 4; i++) {
-        int dig = decodificar_r(&areas[36 + i * EAN8_BITS_DIGITO]);
-        if (dig < 0) {
+        int d = decodificar_bloco(&bits[36 + i * 7], R_CODE);
+        if (d < 0) {
             return 0;
         }
-        candidato[4 + i] = (char)('0' + dig);
+        codigo_cand[4 + i] = (char)('0' + d);
     }
 
-    candidato[EAN8_DIGITOS] = '\0';
+    codigo_cand[EAN8_DIGITOS] = '\0';
 
-    if (!validar_identificador_ean8(candidato)) {
+    if (!validar_identificador_ean8(codigo_cand)) {
         return 0;
     }
 
-    strcpy(codigo_saida, candidato);
+    strcpy(saida, codigo_cand);
     return 1;
 }
