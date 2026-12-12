@@ -10,7 +10,7 @@
 #define LARGURA_MODULO_PADRAO 4
 #define ALTURA_BARRAS_PADRAO 80
 #define ARQUIVO_SAIDA_PADRAO "ean8.pbm"
-#define FORMATO_PADRAO "P4"
+#define FORMATO_PADRAO "P1"
 
 typedef struct {
     int largura;

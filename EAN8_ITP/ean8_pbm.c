@@ -321,6 +321,27 @@ static int ler_inteiro_pbm(FILE *fp, int *valor) {
     return 1;
 }
 
+static int ler_bit_p1(FILE *fp, int *bit) {
+    int c;
+    while ((c = fgetc(fp)) != EOF) {
+        if (c == '#') {
+            while ((c = fgetc(fp)) != EOF && c != '\n') {
+            }
+        } else if (!isspace((unsigned char)c)) {
+            if (c == '0') {
+                *bit = 0;
+                return 1;
+            }
+            if (c == '1') {
+                *bit = 1;
+                return 1;
+            }
+            return 0;
+        }
+    }
+    return 0;
+}
+
 static int ler_numero_magico_pbm(FILE *fp, char magia[3]) {
     int c;
     int idx = 0;
@@ -370,7 +391,7 @@ ImagemPBM *carregar_imagem_pbm(const char *caminho) {
         for (int y = 0; y < altura; y++) {
             for (int x = 0; x < largura; x++) {
                 int val = 0;
-                if (!ler_inteiro_pbm(fp, &val) || (val != 0 && val != 1)) {
+                if (!ler_bit_p1(fp, &val)) {
                     destruir_imagem_pbm(img);
                     fclose(fp);
                     return NULL;

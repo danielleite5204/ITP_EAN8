@@ -75,8 +75,8 @@ int main(int argc, char *argv[]) {
     }
 
     if (arquivo_existe(arquivo_saida) && !confirmar_sobrescrita(arquivo_saida)) {
-        printf("Operacao cancelada pelo usuario.\n");
-        return 0;
+        fprintf(stderr, "Erro: o arquivo '%s' ja existe e a sobrescrita foi recusada.\n", arquivo_saida);
+        return 1;
     }
 
     char modulos[EAN8_MODULOS + 1];
